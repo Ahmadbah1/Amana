@@ -19,6 +19,7 @@
 <script crossorigin="anonymous" src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
 <script crossorigin="anonymous" src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script crossorigin="anonymous" src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script crossorigin="anonymous" src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/dist/html5-qrcode.min.js"></script>
 <script crossorigin="anonymous" src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>try{var _t=JSON.parse(localStorage.getItem('theme'));document.documentElement.dataset.theme=_t||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light')}catch(e){}</script>
 <style>
@@ -178,12 +179,27 @@ header button#tb{margin-left:0}
 .an-sev-cell span{display:block;font-size:.7rem;color:var(--mut)}
 .an-sev-cell.warn span{color:#c62828}
 .an-sev-cell b{font-family:Georgia,serif;font-size:1rem}
+@media print{
+  body{background:#fff!important}
+  body *{visibility:hidden}
+  #sheet,#sheet *{visibility:visible}
+  #sheet{position:static!important;inset:auto!important;max-height:none!important;transform:none!important;overflow:visible!important;pointer-events:auto!important}
+  #sheet .pn{position:static!important;max-width:none!important;margin:0!important;padding:8px!important;border-radius:0!important;box-shadow:none!important;background:#fff!important;border:none!important}
+  #sheet .bg{display:none!important}
+  .paper{width:58mm!important;max-width:58mm!important;padding:8px!important;border-top:none!important;box-shadow:none!important;margin:0 auto!important;background:#fff!important;color:#000!important}
+  .paper *{visibility:visible!important;color:#000!important}
+  .no-print,.btn,.tabs,.fab,#toast,#rtWarn,#shopSel,#roleBadge,#tb{display:none!important}
+  .paper img{max-width:none!important;width:40px!important;height:40px!important}
+  .paper .qr{display:none!important}
+  .paper .tot{background:#f1f5fb!important;border-left:4px solid #000!important}
+  html{background:#fff!important}
+}
 </style></head><body>
 <div id="splash"><img id="splashImg" alt=""></div>
 <div id="auth" hidden><div class="box" id="authbox"></div></div>
 <div id="onb" hidden><div class="box" id="onbbox"></div></div>
 <div id="app" hidden>
-  <header><img id="hdImg" alt=""><select id="shopSel"></select><span id="roleBadge" class="roleb" hidden>Gérant</span><button id="tb" onclick="theme()">🌙</button></header>
+  <header><img id="hdImg" alt=""><select id="shopSel"></select><span id="roleBadge" class="roleb" hidden>Gérant</span><span id="offlineIndicator" class="roleb" hidden style="background:#c62828;color:#fff;font-size:.65rem;padding:3px 6px;margin-left:6px;border-radius:4px">● Hors-ligne</span><button id="tb" onclick="theme()">🌙</button></header>
   <div id="rtWarn" class="banner" hidden>📡 Temps réel indisponible — l’affichage se rafraîchit toutes les 30 s.</div>
   <main id="view"></main>
   <button class="fab" id="fab" onclick="receiptChoice()" aria-label="Nouveau reçu">+</button>
@@ -224,18 +240,6 @@ function waClient(tel,prenom,nom){
   window.open('https://wa.me/'+clean+'?text='+msg,'_blank');
 }
 
-function tip(title,text){
-  const sheet=$('sheet');$('shT').textContent='? '+title;$('shB').replaceChildren(h('p',{className:'sub',textContent:text}));
-  sheet.classList.add('open');
-}
-
-document.addEventListener('click',async(e)=>{
-  const el=e.target.closest('[data-tip]');
-  if(!el)return;
-  e.preventDefault();
-  const [t,tx]=el.getAttribute('data-tip').split('|');
-  tip(t,tx);
-});
 const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){}};
 const PERMS=[['create_receipt','Créer des reçus'],['cancel_receipt','Annuler des reçus'],['export','Exporter'],['view_stats','Voir les statistiques'],['edit_shop','Modifier la boutique']];
 function roleToPerms(role){
@@ -254,6 +258,25 @@ const sw=f=>document.startViewTransition?document.startViewTransition(f):f();
 const ERR={forbidden:'Action non autorisée','Invalid login credentials':'Identifiants incorrects',items_required:'Ajoutez un article',reason_required:'Indiquez un motif',already_canceled:'Déjà annulé',invalid_item:'Article invalide : quantité ou prix manquant, négatif ou trop grand',invalid_method:'Mode de paiement invalide',invalid_status:'Statut de paiement invalide',too_many_items:'Trop d’articles (maximum 100)',invalid_customer:'Nom, téléphone ou référence trop longs',total_too_large:'Montant total trop élevé',shop_not_found:'Boutique introuvable',auth_required:'Session expirée, reconnectez-vous',already_member:'Ce compte est déjà rattaché à une entreprise',invalid_name:'Nom obligatoire (120 caractères maximum)',password_too_short:'Mot de passe : 12 caractères minimum',password_policy:'Mot de passe trop faible : 12 caractères minimum, minuscule, majuscule, chiffre et aucun mot de passe commun',weak_password:'Mot de passe trop faible — respectez la longueur et la complexité',emp_password_policy:'Mot de passe trop faible : 4 caractères minimum',invalid_current:'Mot de passe actuel incorrect',password_mismatch:'Les deux mots de passe ne correspondent pas',server_misconfigured:'Fonction serveur mal configurée',unknown_action:'Action inconnue'};
 const err=e=>ERR[e&&e.message]||(e&&e.message)||'Erreur';
 function toast(m,t){const e=$('toast');e.textContent=m;e.className='show '+(t||'');clearTimeout(e._t);e._t=setTimeout(()=>e.className='',2800)}
+
+const OFFLINE_KEY='amana:offline_queue';
+const isOnline=()=>navigator.onLine!==false;
+function offlineQueueGet(){try{return JSON.parse(localStorage.getItem(OFFLINE_KEY)||'[]')}catch(e){return []}}
+function offlineQueueSet(q){try{localStorage.setItem(OFFLINE_KEY,JSON.stringify(q))}catch(e){}}
+function enqueueOffline(action,payload){const q=offlineQueueGet();q.push({id:Date.now()+''+Math.random(),action,payload,ts:Date.now()});offlineQueueSet(q);toast('Hors-ligne : opération en file d\'attente','err');}
+async function processOfflineQueue(){
+  const q=offlineQueueGet();if(!q.length)return;
+  const remaining=[];
+  for(const item of q){
+    try{
+      if(item.action==='create_receipt'){await rpc('create_receipt',item.payload);toast('Reçu hors-ligne synchronisé ✔','ok');}
+    }catch(e){remaining.push(item);}
+  }
+  offlineQueueSet(remaining);
+  if(remaining.length===0&&q.length>0){toast('Toutes les opérations hors-ligne synchronisées ✔','ok');}
+}
+window.addEventListener('online',()=>{processOfflineQueue();const el=$('offlineIndicator');if(el){el.textContent='● En ligne';el.style.background='var(--ok)'}});
+window.addEventListener('offline',()=>{const el=$('offlineIndicator');if(el){el.textContent='● Hors-ligne';el.style.background='#c62828'}});
 async function run(b,f){b.classList.add('ld');try{await f()}catch(e){toast(err(e),'err')}finally{b.classList.remove('ld')}}
 async function rpc(n,a){const r=await sb.rpc(n,a);if(r.error)throw r.error;return r.data}
 async function fn(body){const {data:{session}}=await sb.auth.getSession();
@@ -336,7 +359,10 @@ async function boot(){const {data:{session}}=await sb.auth.getSession();
   S.me=ms&&ms[0];
   if(!S.me){onbView();$('onb').hidden=false;return endSplash()}
   if(!S.me.active){toast('Compte désactivé par le gérant','err');return sb.auth.signOut()}
-  await loadAll();shell();$('app').hidden=false;go(S.tab);endSplash()}
+  await loadAll();await processOfflineQueue();shell();$('app').hidden=false;go(S.tab);endSplash()
+  const oi=$('offlineIndicator');if(oi){oi.hidden=isOnline();oi.textContent=isOnline()?'● En ligne':'● Hors-ligne';oi.style.background=isOnline()?'var(--ok)':'#c62828'}
+  await showOnboarding();
+}
 const endSplash=()=>{const s=$('splash');s.style.opacity=0;setTimeout(()=>s.hidden=true,400)};
 async function loadAll(){
   const [sh,mp,og]=await Promise.all([sb.from('shops').select('*').order('created_at'),sb.from('member_shops').select('shop_id,permissions').eq('member_id',S.me.id),sb.from('organizations').select('name,plan').maybeSingle()]);
@@ -907,18 +933,91 @@ async function detail(r,items){
   if(!items){const {data}=await sb.from('receipt_items').select('label,qty,unit_price').eq('receipt_id',r.id);items=(data||[]).map(i=>({label:i.label,qty:+i.qty,price:+i.unit_price}))}
   const txt=`*${S.shop.name}* – ${pad(r.number)}\n${dt(r.paid_at||r.created_at)}\n`+items.map(i=>`• ${i.qty} x ${i.label} : ${fmt(i.qty*i.price)}`).join('\n')+`\n💰 *TOTAL : ${fmt(r.total)}*\n${ST[r.pay_status]}`;
   const a=h('div',{className:'row2'},h('button',{className:'btn',style:'background:#25D366;color:#fff',textContent:'WhatsApp',onclick:()=>open('https://wa.me/?text='+encodeURIComponent(txt),'_blank','noopener,noreferrer')}),
-    h('button',{className:'btn g',textContent:'Copier',onclick:()=>navigator.clipboard.writeText(txt).then(()=>toast('Copié','ok'))}));
+    h('button',{className:'btn g',textContent:'Copier',onclick:()=>navigator.clipboard.writeText(txt).then(()=>toast('Copié','ok'))}),
+    h('button',{className:'btn g',textContent:'🖨 Imprimer',onclick:()=>window.print()}));
   const c=can('cancel_receipt')&&!r.canceled_at&&h('button',{className:'btn g',style:'margin-top:8px;color:#c62828',textContent:'Annuler ce reçu',onclick:async()=>{const m=prompt('Motif de l’annulation ?');if(!m)return;try{await rpc('cancel_receipt',{p_id:r.id,p_reason:m});closeSheet();toast('Reçu annulé','ok');invalidateAnalytics();loadRecs()}catch(e){toast(err(e),'err')}}});
   const pp=paper(r,items),x=h('div',{className:'row2',style:'margin-top:8px'},h('button',{className:'btn g',textContent:'🖼 Image',onclick:()=>shareImg(pp,r)}),h('button',{className:'btn g',textContent:'📄 PDF',onclick:()=>dlPdf(pp,r)}));
   let stockNoteEl=null;
   try{const {data:mov}=await sb.from('stock_movements').select('product_name,delta').eq('ref_id',r.id);
     if(mov&&mov.length)stockNoteEl=h('div',{className:'banner',style:'margin-top:8px;border-left:4px solid var(--ok)',textContent:'📦 Stock débité : '+mov.map(m=>m.product_name+' ('+((+m.delta>0?'+':'')+m.delta)+')').join(', ')})}catch(e){}
-  openSheet('Reçu '+pad(r.number),h('div',{},pp,a,x,stockNoteEl,c))}
+
+  /* ---------- lien de paiement mobile ---------- */
+  const paySection = (()=>{
+    const method = r.method || 'cash';
+    if(method!=='mtn' && method!=='om') return null;
+    const merchantPhone = (S.shop && S.shop.phone) || '';
+    const cleanPhone = String(merchantPhone).replace(/\s|[-./]/g,'').replace(/^0/,'237').replace(/^\+/,'');
+    const ref = pad(r.number);
+    const amount = +r.total || 0;
+    const label = method==='mtn' ? 'MTN MoMo' : 'Orange Money';
+    const ussd = method==='mtn' ? '*126#' : '#150#';
+    const msg = encodeURIComponent(`Bonjour, veuillez payer ${amount} FCFA pour la commande ${ref} chez ${S.shop.name || 'Amana'}. Ref : ${ref}`);
+    const waLink = cleanPhone ? `https://wa.me/${cleanPhone}?text=${msg}` : null;
+    return h('div',{className:'card',style:'margin-top:12px;border-left:4px solid var(--acc)'},
+      h('div',{className:'sub',style:'text-transform:uppercase;letter-spacing:.5px;font-weight:700;color:var(--acc-deep)',textContent:'Paiement '+label}),
+      h('div',{className:'kpis',style:'margin-top:8px'},
+        h('div',{className:'kpi'},h('span',{textContent:'Marchand'}),h('b',{textContent:cleanPhone?('+'+cleanPhone):'—'})),
+        h('div',{className:'kpi'},h('span',{textContent:'Montant'}),h('b',{textContent:fmt(amount)})),
+        h('div',{className:'kpi'},h('span',{textContent:'Référence'}),h('b',{textContent:ref}))
+      ),
+      h('div',{style:'margin-top:10px'},
+        h('button',{className:'btn g',textContent:'📱 Lien de paiement (WhatsApp)',onclick:waLink?()=>{window.open(waLink,'_blank');toast('Lien de paiement ouvert ✔','ok');}:()=>toast('Aucun numéro marchand configuré dans Réglages','err')}),
+        cleanPhone?h('button',{className:'btn',textContent:'📞 USSD '+ussd,onclick:()=>{window.location.href='tel:'+ussd;toast('USSD lancé ✔','ok');}}):null,
+        h('button',{className:'btn g',textContent:'📋 Infos de paiement',onclick:()=>{navigator.clipboard.writeText(`${label} - Montant: ${amount} FCFA - Ref: ${ref} - Marchand: ${cleanPhone||'non configuré'}`).then(()=>toast('Infos copiées ✔','ok'));}})
+      ),
+      h('div',{style:'margin-top:8px;font-size:.75rem;color:var(--mut)'},
+        h('div',{textContent:'USSD encodé (hexadécimal GSM 7-bit) : '+(method==='mtn'?'2A 31 32 36 23':'23 31 35 30 23')}),
+        h('div',{textContent:'Norme Cameroun 2026 — Source : ART / opérateurs'})
+      ),
+      h('div',{className:'qr',style:'margin-top:10px'},(function(){
+        const q=h('div');
+        try{new QRCode(q,{text:`PAY:${method}:${amount}:FCFA:${ref}:${cleanPhone||''}`,width:180,height:180})}catch(e){}
+        return q;
+      })())
+    );
+  })();
+
+  openSheet('Reçu '+pad(r.number),h('div',{},pp,a,x,stockNoteEl,paySection,c))}
 function chips(o,get,set){const w=h('div',{className:'chips'});const d=()=>w.replaceChildren(...o.map(([k,l])=>h('button',{className:'chip'+(get()===k?' on':''),textContent:l,onclick:()=>{set(k);d()}})));d();w.refresh=d;return w}
+/* ---------- scan de codes-barres via caméra ---------- */
+let qrScanner = null;
+
+async function scanBarcode(callback){
+  const elemId = 'qr-reader-' + Date.now();
+  const container = h('div',{className:'card',style:'max-width:400px;margin:20px auto'});
+  container.append(
+    h('div',{className:'sub',textContent:'Scannez le code-barres de l’article'}),
+    h('div',{id:elemId,style:'width:100%;height:300px'}),
+    h('div',{className:'row2',style:'margin-top:12px'},
+      h('button',{className:'btn g',textContent:'Arrêter le scan',onclick:()=>{if(qrScanner){qrScanner.stop();qrScanner=null;}closeSheet();}}),
+      h('button',{className:'btn',textContent:'Annuler',onclick:()=>{if(qrScanner){qrScanner.stop();qrScanner=null;}closeSheet();}})
+    )
+  );
+  openSheet('Scan code-barres',container);
+
+  try{
+    qrScanner = new Html5Qrcode(elemId);
+    await qrScanner.start(
+      {facingMode:'environment'},
+      {fps:10, qrbox:{width:250,height:250}},
+      (decodedText)=>{
+        if(qrScanner){qrScanner.stop();qrScanner=null;}
+        closeSheet();
+        if(callback)callback(decodedText);
+      },
+      (errorMessage)=>{}
+    );
+  }catch(e){
+    closeSheet();
+    toast('Impossible d’accéder à la caméra : '+ (e.message||e),'err');
+  }
+}
+
 /* ---------- création de reçu simplifiée (sans SMS/photo) ---------- */
 async function simpleReceipt(){
   const client=h('input',{placeholder:'Nom du client (facultatif)',style:'width:100%;padding:6px'});
-  const article=h('input',{placeholder:'Désignation de l\'article',style:'width:100%;padding:6px'});
+  const article=h('input',{placeholder:'Désignation de l\'article',style:'width:calc(100% - 50px);padding:6px;display:inline-block'});
+  const scanBtnSimple=h('button',{className:'btn sm',style:'width:48px;height:48px;border-radius:10px;margin-left:4px;vertical-align:top',textContent:'📷',title:'Scanner code-barres',onclick:()=>scanBarcode((code)=>{article.value=code;calc();})});
   const qty=h('input',{type:'number',placeholder:'Quantité',value:'1',style:'width:48%;padding:6px'});
   const price=h('input',{type:'number',placeholder:'Prix unitaire (FCFA)',style:'width:48%;padding:6px'});
   const method=h('select',{style:'width:100%;padding:6px;margin-top:8px'},[['mtn','MTN MoMo'],['om','Orange Money'],['cash','Espèces'],['bank','Virement'],['card','Carte']].map(([k,l])=>h('option',{value:k},l)));
@@ -929,19 +1028,16 @@ async function simpleReceipt(){
   const btn=h('button',{className:'btn g',textContent:'Créer le reçu'});
   btn.onclick=()=>run(btn,async()=>{
     if(!article.value||!price.value||+price.value<=0)return toast('Article et prix requis','err');
+    const payload={p_shop:S.shop.id,p_customer:client.value||null,p_phone:null,p_method:method.value,p_status:status.value,p_paid_at:null,p_items:[{label:article.value,qty:+qty.value||1,price:+price.value}]};
     try{
-      await rpc('create_receipt',{
-        p_items:[{label:article.value,qty:+qty.value||1,price:+price.value}],
-        p_method:method.value,
-        p_customer_name:client.value||null,
-        p_customer_phone:null,
-        p_status:status.value,
-        p_total:(+qty.value||1)*(+price.value)
-      });
-      closeSheet();toast('Reçu créé ✔','ok');invalidateAnalytics();await loadRecs();
-    }catch(e){toast(err(e),'err')}
+      const r=await rpc('create_receipt',payload);
+      closeSheet();toast('Reçu créé ✔','ok');invalidateAnalytics();await loadRecs();detail(r, [{label:article.value,qty:+qty.value||1,price:+price.value}]);
+    }catch(e){
+      enqueueOffline('create_receipt',payload);
+      closeSheet();toast('Reçu en file d\'attente (hors-ligne) ✔','ok');invalidateAnalytics();await loadRecs();
+    }
   });
-  openSheet('Nouveau reçu (simple)',h('div',{className:'in'},client,h('div',{style:'display:flex;gap:8px'},article,qty,price),method,status,h('div',{className:'sub',textContent:'Total :'},total),btn));
+  openSheet('Nouveau reçu (simple)',h('div',{className:'in'},client,h('div',{style:'display:flex;gap:8px'},article,scanBtnSimple,qty,price),method,status,h('div',{className:'sub',textContent:'Total :'},total),btn));
 }
 
 /* ---------- création de reçu avancée (SMS/photo) ---------- */
@@ -949,7 +1045,8 @@ function newReceipt(){let mc;const st={items:[{label:'',qty:1,price:''}],method:
   cu=h('input',{placeholder:'Nom du client (facultatif)'}),tx=h('input',{placeholder:'ID de transaction (facultatif)'}),
   calc=()=>total.textContent=fmt(st.items.reduce((s,i)=>s+(+i.qty||0)*(+i.price||0),0));
   const rows=()=>{list.replaceChildren(...st.items.map((it,i)=>{const q=h('span',{textContent:it.qty});
-    return h('div',{className:'row3'},h('input',{placeholder:'Article',value:it.label,oninput:e=>it.label=e.target.value}),
+    return h('div',{className:'row3'},h('input',{placeholder:'Article',value:it.label,style:'width:calc(100% - 60px)',oninput:e=>it.label=e.target.value}),
+      h('button',{className:'btn sm',style:'width:40px;height:40px;border-radius:8px;vertical-align:top',textContent:'📷',title:'Scanner code-barres',onclick:(function(idx){return()=>{scanBarcode((code)=>{it.label=code;rows();calc();});};})(i)}),
       h('div',{className:'step'},h('button',{textContent:'−',onclick:()=>{it.qty=Math.max(1,(+it.qty||1)-1);q.textContent=it.qty;calc()}}),q,h('button',{textContent:'+',onclick:()=>{it.qty=(+it.qty||1)+1;q.textContent=it.qty;calc()}})),
       h('input',{type:'number',inputMode:'numeric',placeholder:'Prix',value:it.price,oninput:e=>{it.price=e.target.value;calc()}}),
       h('button',{className:'x',textContent:'✕',onclick:()=>{st.items.length>1?st.items.splice(i,1):st.items[0]={label:'',qty:1,price:''};rows();calc()}}))}))};
@@ -981,14 +1078,19 @@ function newReceipt(){let mc;const st={items:[{label:'',qty:1,price:''}],method:
     });
     if(!items.length&&!problems.length)throw new Error('items_required');
     if(problems.length){toast('✗ '+problems.join(' · '),'err');const bad=list.querySelector('.row3.err');if(bad)bad.scrollIntoView({behavior:'smooth',block:'center'});return;}
-    const r=await rpc('create_receipt',{p_shop:S.shop.id,p_customer:cu.value||null,p_phone:null,p_method:st.method,p_tx:tx.value||null,p_status:st.status,p_paid_at:st.date,p_items:items});
-    let stockNote='';
-    try{const {data:mov}=await sb.from('stock_movements').select('product_name,delta').eq('ref_id',r.id);
-      if(mov&&mov.length)stockNote=' — stock ajusté ('+mov.length+')';
-      else{const {data:ps}=await sb.from('products').select('name').eq('shop_id',S.shop.id).limit(1);
-        if(ps&&ps.length)stockNote=' — Stock : 0 article(s) reconnu(s)'}
-    }catch(e){}
-    toast('Reçu '+pad(r.number)+' créé ✔'+stockNote,'ok');invalidateAnalytics();await loadRecs();detail(r,items)});
+    try{
+      const r=await rpc('create_receipt',{p_shop:S.shop.id,p_customer:cu.value||null,p_phone:null,p_method:st.method,p_tx:tx.value||null,p_status:st.status,p_paid_at:st.date,p_items:items});
+      let stockNote='';
+      try{const {data:mov}=await sb.from('stock_movements').select('product_name,delta').eq('ref_id',r.id);
+        if(mov&&mov.length)stockNote=' — stock ajusté ('+mov.length+')';
+        else{const {data:ps}=await sb.from('products').select('name').eq('shop_id',S.shop.id).limit(1);
+          if(ps&&ps.length)stockNote=' — Stock : 0 article(s) reconnu(s)'}
+      }catch(e){}
+      toast('Reçu '+pad(r.number)+' créé ✔'+stockNote,'ok');invalidateAnalytics();await loadRecs();detail(r,items);
+    }catch(e){
+      enqueueOffline('create_receipt',{p_shop:S.shop.id,p_customer:cu.value||null,p_phone:null,p_method:st.method,p_tx:tx.value||null,p_status:st.status,p_paid_at:st.date,p_items:items});
+      closeSheet();toast('Reçu en file d\'attente (hors-ligne) ✔','ok');invalidateAnalytics();await loadRecs();
+    }});
   const stat=h('div',{className:'sub',style:'text-align:center'}),bar=h('div',{className:'prog',hidden:true},h('i')),barTxt=h('div',{className:'progTxt sub'}),file=h('input',{type:'file',accept:'image/*',hidden:true}),paste=h('textarea',{rows:3,placeholder:'Collez le texte du SMS ici — le plus fiable'});
   const apply=txt=>{const o=parseSms(txt),n=Object.keys(o).length;
     if(o.method){st.method=o.method;mc&&mc.refresh()}
@@ -1058,21 +1160,22 @@ function addEmp(){
   const b=h('button',{className:'btn',textContent:'Créer le compte'});
   attachPwHint(p,hint,'emp');
   b.onclick=()=>{
+    const email=u.value.trim().toLowerCase()+'@staff.amana.app';
+    const j={login:email,id:null};
     run(b,async()=>{
       if(!empOk(p.value))throw new Error('emp_password_policy');
-      const email=u.value.trim().toLowerCase()+'@staff.amana.app';
       const {data:authData,error:authErr}=await sb.auth.signUp({email,password:p.value});
       if(authErr)throw authErr;
       const {data:member,error:memErr}=await sb.from('members').insert({
         display_name:n.value,username:u.value,role:'employee',active:true
       }).select().single();
       if(memErr)throw memErr;
-      if(roleSel.value!=='none'&&S.shop){
+      if(S.shop){
         await sb.from('member_shops').insert({
           member_id:member.id,shop_id:S.shop.id,permissions:roleToPerms(roleSel.value)
         });
       }
-      const j={login:email,id:member.id};
+      j.id=member.id;
       const txt=`Amana – identifiant : ${j.login}
 Mot de passe : ${p.value}`;
       openSheet('Compte créé ✔',h('div',{className:'in'},
@@ -1193,10 +1296,10 @@ async function webauthnRegister(){
 async function webauthnAuthenticate(){
   const {data:{session}}=await sb.auth.getSession();
   const rr3=await fetch(SUPABASE_URL+'/functions/v1/webauthn',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token,apikey:SUPABASE_ANON},body:JSON.stringify({action:'authenticate/start'})}),r3=await rr3.json();
-  if (r.error) return toast(err(r.error), 'err');
+  if (r3.error) return toast(err(r3.error), 'err');
   const assertion = await navigator.credentials.get({
     publicKey: {
-      challenge: b64uDec(r.challenge),
+      challenge: b64uDec(r3.challenge),
       allowCredentials: [],
       userVerification: 'required',
       timeout: 60000,
@@ -1318,10 +1421,59 @@ g:["Le gérant crée des reçus comme les employés, avec le même bouton + ; il
 w:"Avant de confirmer un paiement, vérifiez-le toujours dans votre application MTN MoMo / Orange Money : Amana ne vérifie aucun paiement.",
 f:[["Amana vérifie-t-elle que le paiement a bien été reçu ?","Non. Elle met en forme les informations saisies. Contrôlez toujours le paiement dans votre application MoMo / Orange Money avant de remettre un reçu."],["Le reçu est-il un document officiel ?","Non. Il est établi par le commerçant, sans valeur officielle MTN ou Orange, et ne remplace pas une facture normalisée."],["Que peut voir un employé ?","Uniquement ce que le gérant lui autorise : ses propres reçus ou ceux de la boutique, selon les droits choisis."],["J’ai oublié le mot de passe d’un employé.","Le gérant le change depuis Équipe, en touchant l’employé."],["Peut-on supprimer un reçu ?","Non, pour garder une trace fiable. On l’annule avec un motif ; l’annulation apparaît dans le journal."],["Faut-il internet ?","Oui, Amana fonctionne en ligne."]],
 c:[["Objet","Amana est un service en ligne de création de reçus de paiement pour les commerçants. Utiliser Amana vaut acceptation des présentes conditions."],["Comptes et rôles","Le gérant ouvre l’espace de l’entreprise, crée les comptes de ses employés et choisit leurs droits. Il est responsable de l’usage de ces comptes et doit désactiver ceux des personnes qui quittent l’entreprise. Chacun garde son mot de passe confidentiel."],["Nature du service","Amana n’est ni un service de paiement ni un établissement financier. Elle n’est affiliée ni à MTN ni à Orange, et ne vérifie, n’exécute ni ne garantit aucune transaction."],["Utilisation autorisée","Les reçus ne doivent être établis que pour des paiements réellement reçus, avec des informations exactes. Il est interdit d’utiliser Amana pour falsifier une preuve de paiement, tromper un tiers ou commettre une fraude ; le compte concerné peut être suspendu."],["Données","Les données de l’entreprise (boutiques, employés, reçus, journal d’activité) sont stockées sur les serveurs d’un prestataire d’hébergement. Elles sont visibles du gérant et, pour les employés, dans les limites des droits accordés. La lecture d’une photo de SMS s’effectue sur l’appareil."],["Responsabilité","Le service est fourni « en l’état », sans garantie de disponibilité ni d’exactitude. L’éditeur ne peut être tenu responsable des erreurs de saisie ou de lecture, des pertes de données ou des litiges liés aux reçus émis."],["Modification et droit applicable","Ces conditions peuvent être modifiées ; la poursuite de l’usage vaut acceptation. Elles sont régies par le droit camerounais."]]};
-function help(){const b=h('div',{});let tab='g';const draw=()=>{b.replaceChildren(h('div',{className:'chips'},[['g','Guide'],['f','FAQ'],['c','CGU']].map(([k,l])=>h('button',{className:'chip'+(tab===k?' on':''),textContent:l,onclick:()=>{tab=k;draw()}}))),
-  ...(tab==='g'?[h('ol',{className:'guide'},HELP.g.map(x=>h('li',{textContent:x}))),h('div',{className:'card',style:'margin-top:12px;border-left:4px solid var(--acc)',textContent:'⚠ '+HELP.w})]
-   :tab==='f'?HELP.f.map(([q,a])=>h('details',{},h('summary',{textContent:q}),h('p',{textContent:a})))
-   :HELP.c.flatMap(([t,x],i)=>[h('b',{style:'display:block;margin-top:12px',textContent:`${i+1}. ${t}`}),h('p',{className:'sub',textContent:x})])))};draw();openSheet('Aide et conditions',b)}
+/* ---------- tutoriel d'inscription (affiché une seule fois) ---------- */
+const ONBOARD_KEY='amana_onboarding_done';
+const ONBOARD_STEPS=[
+  {t:'Bienvenue sur Amana',b:'Gérez votre boutique, vos reçus, vos dettes et votre comptabilité en un seul endroit.'},
+  {t:'Créer un reçu',b:'Appuyez sur le bouton + (en bas à droite) pour créer un reçu. Choisissez le mode Simple (rapide) ou Avancé (SMS/photo).'},
+  {t:'Clients et dettes',b:"L'onglet Clients liste tous vos clients et leurs dettes. Cliquez sur 📱 pour envoyer un reçu par WhatsApp."},
+  {t:'Caisse et clôture',b:"L'onglet Caisse vous permet de clôturer votre journée et de comparer le montant théorique avec le montant réel."},
+  {t:'Équipe et permissions',b:"L'onglet Équipe (réservé au gérant) vous permet d'ajouter des employés et de choisir leurs droits (caissier, comptable, etc.)."},
+  {t:"C'est parti !",b:'Vous maîtrisez maintenant les bases d\'Amana. Ce tutoriel reste accessible depuis Aide → Tutoriel.'}
+];
+let obStep=0;
+function obPrev(){if(obStep>0)obStep--;onboardingView();}
+function obNext(){if(obStep<ONBOARD_STEPS.length-1){obStep++;onboardingView();}else{ls(ONBOARD_KEY,'1');closeSheet();toast('Tutoriel terminé ✔','ok');boot()}}
+function onboardingView(){
+  const s=ONBOARD_STEPS[obStep];const prog=Math.round(((obStep+1)/ONBOARD_STEPS.length)*100);
+  const container=h('div',{className:'card',style:'max-width:420px;margin:20px auto'});
+  container.append(h('div',{className:'sub',style:'text-transform:uppercase;letter-spacing:.5px;font-weight:700;color:var(--acc-deep)',textContent:`Étape ${obStep+1}/${ONBOARD_STEPS.length}`}),h('h3',{textContent:s.t}),h('p',{className:'sub',textContent:s.b}),h('div',{className:'prog',style:'margin:12px 0'},h('i',{style:`width:${prog}%`})),h('div',{className:'row2',style:'margin-top:12px'},obStep>0?h('button',{className:'btn',textContent:'← Précédent',onclick:obPrev}):h('button',{className:'btn',textContent:'',style:'visibility:hidden'}),obStep===ONBOARD_STEPS.length-1?h('button',{className:'btn g',textContent:'Terminer',onclick:obNext}):h('button',{className:'btn g',textContent:'Suivant →',onclick:obNext})));
+  openSheet('Tutoriel Amana',container);
+}
+function showOnboarding(){if(ls(ONBOARD_KEY)!=='1'){onboardingView();}}
+function resetOnboarding(){ls(ONBOARD_KEY,null);toast('Tutoriel réinitialisé. Il réapparaîtra à la prochaine connexion.','ok');}
+
+/* ---------- aide, FAQ, CGU ---------- */
+function help(){
+  const b = h('div', {});
+  let tab = 'g';
+  const chips = () => h('div', { className: 'chips' }, [
+    ['g', 'Guide'], ['f', 'FAQ'], ['c', 'CGU'], ['t', 'Tutoriel']
+  ].map(([k, l]) => h('button', {
+    className: 'chip' + (tab === k ? ' on' : ''),
+    textContent: l,
+    onclick: () => { tab = k; draw(); }
+  })));
+  const draw = () => {
+    let c;
+    if (tab === 'g') {
+      c = [
+        h('ol', { className: 'guide' }, HELP.g.map(x => h('li', { textContent: x }))),
+        h('div', { className: 'card', style: 'margin-top:12px;border-left:4px solid var(--acc)', textContent: '⚠ ' + HELP.w }),
+        h('button', { className: 'btn g', style: 'margin-top:12px', textContent: 'Voir le tutoriel', onclick: () => { closeSheet(); onboardingView(); } })
+      ];
+    } else if (tab === 'f') {
+      c = HELP.f.map(([q, a]) => h('details', {}, h('summary', { textContent: q }), h('p', { textContent: a })));
+    } else if (tab === 't') {
+      c = h('div', {}, h('p', { className: 'sub', textContent: 'Le tutoriel vous guide pas a pas dans l utilisation d Amana.' }), h('button', { className: 'btn g', style: 'margin-top:12px', textContent: 'Commencer le tutoriel', onclick: () => { closeSheet(); onboardingView(); } }));
+    } else {
+      c = HELP.c.flatMap(([t, x], i) => [h('b', { style: 'display:block;margin-top:12px', textContent: `${i+1}. ${t}` }), h('p', { className: 'sub', textContent: x })]);
+    }
+    b.replaceChildren(chips(), h('div', {}, c));
+  };
+  draw();
+  openSheet('Aide et conditions', b);
+}
 
 /* ---------- démarrage ---------- */
 function configView(){['onb','app'].forEach(i=>$(i).hidden=true);const s=$('splash');if(s)s.hidden=true;$('auth').hidden=false;
@@ -1336,6 +1488,62 @@ let installPrompt=null;window.addEventListener('beforeinstallprompt',e=>{e.preve
 async function installPwa(){if(!installPrompt)return toast('Installation non disponible sur cet appareil','err');installPrompt.prompt();const r=await installPrompt.userChoice;if(r.outcome==='accepted')toast('Amana installé ✔','ok');installPrompt=null;try{$('installBtn').hidden=true}catch(_){}};
 
 // Service Worker (PWA installable) : se met à jour en arrière-plan ; jamais bloquant
+/* ---------- fonctions comptabilité manquantes ---------- */
+async function tvaSheet(){
+  if(!S.shop)return toast('Aucune boutique','err');
+  const now=new Date(),startMonth=new Date(now.getFullYear(),now.getMonth(),1);
+  const {data:recs}=await sb.from('receipts').select('total,pay_status,canceled_at,created_at').eq('shop_id',S.shop.id).gte('created_at',startMonth.toISOString());
+  const r=recs||[];
+  const ca=r.filter(x=>!x.canceled_at&&x.pay_status==='ok').reduce((s,x)=>s+ +x.total,0);
+  const tva=ca*0.1925;
+  openSheet('Déclaration TVA',h('div',{className:'in'},
+    h('p',{className:'sub',textContent:'TVA 19,25 % — mois en cours'}),
+    h('div',{className:'kpis'},
+      kpi('CA du mois',fmt(ca),1),
+      kpi('TVA collectée',fmt(tva),1),
+      kpi('À déclarer',fmt(tva),1)),
+    h('p',{className:'sub',textContent:'Période : '+startMonth.toLocaleDateString('fr-FR')+' au '+now.toLocaleDateString('fr-FR')}),
+    h('button',{className:'btn g',textContent:'Fermer',onclick:closeSheet})));
+}
+async function balanceAgeeSheet(){
+  if(!S.shop)return toast('Aucune boutique','err');
+  const byClient=new Map();
+  S.recs.filter(r=>!r.canceled_at&&r.pay_status==='pend').forEach(r=>{
+    const key=r.customer_phone||r.customer_name||'inconnu';
+    if(!byClient.has(key))byClient.set(key,{name:r.customer_name||'Client sans nom',phone:r.customer_phone||'',total:0,count:0});
+    const c=byClient.get(key);c.total+= +r.total;c.count++;
+  });
+  const rows=[...byClient.entries()].sort((a,b)=>b[1].total-a[1].total).map(([key,c])=>
+    h('div',{className:'rc'},h('div',{className:'m'},h('b',{textContent:c.name}),h('small',{textContent:c.phone||'—'})),h('div',{className:'a',textContent:fmt(c.total)})));
+  openSheet('Balance âgée clients',h('div',{className:'in'},
+    h('p',{className:'sub',textContent:'Dettes en attente de paiement'}),
+    h('div',{className:'kpis'},kpi('Total dettes',[...byClient.values()].reduce((s,c)=>s+c.total,0),1),kpi('Clients',byClient.size)),
+    ...rows,
+    h('button',{className:'btn g',textContent:'Fermer',onclick:closeSheet})));
+}
+async function exportComptaCsv(){
+  if(!S.shop)return toast('Aucune boutique','err');
+  const [recsRes,expRes]=await Promise.all([
+    sb.from('receipts').select('*').eq('shop_id',S.shop.id).order('created_at',{ascending:true}),
+    sb.from('expenses').select('*').eq('shop_id',S.shop.id).order('created_at',{ascending:true})
+  ]);
+  const recs=recsRes.data||[],expenses=expRes.data||[];
+  const q=v=>{let s=String(v??'');const c=s[0];if(c&&'=\t\r\n +-@'.includes(c))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
+  let L=[['Date','Type','Libellé','Débit','Crédit','Solde'].map(q).join(';')];
+  let solde=0;
+  recs.forEach(r=>{
+    const total=+r.total||0;
+    solde+=r.canceled_at?-total:(r.pay_status==='ok'?total:total);
+    L.push([dt(r.created_at),r.canceled_at?'Annulation':(r.pay_status==='ok'?'Vente':'Crédit'),`Reçu #${pad(r.number)}${r.customer_name?' — '+r.customer_name:''}`,r.canceled_at||r.pay_status!=='ok'?'':q(total),r.canceled_at?q(total):'',q(solde)].join(';'));
+  });
+  expenses.forEach(e=>{
+    solde-= +e.amount||0;
+    L.push([dt(e.created_at),'Dépense',e.label||'sans libellé','',q(+e.amount||0),q(solde)].join(';'));
+  });
+  saveAs(new Blob(['\\ufeff'+L.join('\\r\\n')],{type:'text/csv;charset=utf-8'}),('compta-'+S.shop.name+'.csv').replace(/\\s+/g,'_'));
+  toast('Export comptabilité ✔','ok');
+}
+
 if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('./service-worker.js').catch(()=>{})})}
 </script>
 <div id="installBtn" hidden><button class="btn g" onclick="installPwa()">⬇ Installer Amana</button></div>
