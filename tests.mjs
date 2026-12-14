@@ -17,7 +17,7 @@ function check(name, cond, why = '') {
 console.log('\n── Amana — tests automatiques ──\n');
 
 /* ---------- 1. Fichiers requis ---------- */
-for (const f of ['index.html','manifest.webmanifest','service-worker.js','schema.sql','icon.svg','icon-192.png','icon-512.png','README.md','.gitignore','supabase/functions/staff/index.ts','tests/tests.mjs'])
+for (const f of ['index.html','manifest.webmanifest','service-worker.js','schema.sql','icon.svg','icon-192.png','icon-512.png','README.md','CONNEXION_EMPLOYES_SANS_MOT_DE_PASSE.md','supabase/migrations/20261121_create_expenses.sql','.gitignore','supabase/functions/staff/index.ts','tests/tests.mjs'])
   check(`fichier présent : ${f}`, existsSync(join(ROOT, f)));
 
 /* ---------- 2. index.html : syntaxe des <script> inline ---------- */
@@ -119,9 +119,15 @@ if (start > 0 && end > start) {
   }
 }
 
-/* ---------- 10. CORS de la fonction staff ---------- */
+/* ---------- 10. CORS, création employé et migration dépenses ---------- */
 const edge = read('supabase/functions/staff/index.ts');
 check('CORS restreint au domaine réel (pas de *)', /'Access-Control-Allow-Origin':'https:\/\/amana-ahmad\.vercel\.app'/.test(edge) && !/Allow-Origin':'\*/.test(edge));
+const expenseMigration=read('supabase/migrations/20261121_create_expenses.sql');
+check('migration expenses : création idempotente + index', /CREATE TABLE IF NOT EXISTS public\.expenses/i.test(expenseMigration) && /CREATE INDEX IF NOT EXISTS idx_expenses_shop/i.test(expenseMigration));
+check('migration expenses : RLS + policy + grants + refresh API', /ENABLE ROW LEVEL SECURITY/i.test(expenseMigration) && /CREATE POLICY expenses_shop/i.test(expenseMigration) && /GRANT SELECT, INSERT, UPDATE, DELETE ON public\.expenses TO authenticated/i.test(expenseMigration) && /NOTIFY pgrst, 'reload schema'/i.test(expenseMigration));
+const staffCreate=edge.split("if (b.action === 'create')")[1]?.split('// À partir')[0]||'';
+check('staff : création employé par email confirmé, sans mot de passe', /admin\.auth\.admin\.createUser\(\{email, email_confirm: true/.test(staffCreate) && /auth_method: 'email_link'/.test(staffCreate) && !/password\s*:|b\.password/.test(staffCreate));
+check('staff : la création reste réservée au gérant authentifié', /eq\('role', 'owner'\)/.test(edge) && /if \(!me\) return out\(\{error: 'forbidden'\}/.test(edge));
 
 /* ---------- 10bis. Stock / inventaire (gérant uniquement) ---------- */
 check('schema.sql : table products', /create table if not exists products\s*\(/.test(sql));
@@ -136,6 +142,8 @@ check('schema.sql : cancel_receipt restaure le stock', /create or replace functi
 check('schema.sql : stock ajusté par ventes (source=receipt)', /'vente REC-[\']+/.test(sql));
 check('schema.sql : stock restauré par annulation (source=receipt_cancel)', /'annulation REC-[\']+/.test(sql));
 const html2 = read('index.html');
+const addEmpBlock=html2.split('function addEmp()')[1]?.split('function permsSheet')[0]||'';
+const authViewBlock=html2.split('function authView()')[1]?.split('function onbView')[0]||'';
 check('frontend : onglet Stock (data-t="stock")', /data-t="stock"/.test(html2));
 check('frontend : fonction stockView', /async function stockView/.test(html2));
 check('frontend : Stock réservé au gérant (onglet+RPC)', /tStock'\)\.hidden=S\.me\.role!=='owner'/.test(html2));
@@ -165,12 +173,14 @@ check('frontend : politique mot de passe (12+, casse, chiffre)', /PW_MIN = 12/.t
 check('frontend : barre de force (attachPwHint)', /const attachPwHint/.test(html2));
 check('frontend : signup gérant validé par la politique', /if\(signup&&!pwOk\(p\.value\)\)/.test(html2));
 check('frontend : lien « Mot de passe oublié ? » (reset via email)', /resetPasswordForEmail/.test(html2) && /Mot de passe oublié ?/.test(html2));
-check('frontend : création employé — champ mot de passe masqué (type=password)', /function addEmp\(\)[\s\S]*type:'password'/.test(html2));
-check('frontend : fiche employé — politique allégée vérifiée avant envoi', /if\(!empOk\(v\)\)/.test(html2));
-check('frontend : création employé — politique allégée vérifiée', /if\(!empOk\(p\.value\)\)/.test(html2));
-check('frontend : section Sécurité (mot de passe actuel re-vérifié)', /function securityCard\(\)[\s\S]*signInWithPassword[\s\S]*updateUser\(\{password/.test(html2));
-check('staff (serveur) : politique employé (8+, casse, chiffre, sans dictionnaire)', /const validPw = \(p: string\) => p\.length >= 8[\s\S]*\/\[A-Z\][\s\S]*\/\\d/.test(read('supabase/functions/staff/index.ts')) && !/COMMON_PASSWORDS/.test(read('supabase/functions/staff/index.ts')));
-check('staff (serveur) : envoi filtré (weak_password)', /weak_password/.test(read('supabase/functions/staff/index.ts')));
+check('frontend : création employé — email réel, aucun champ mot de passe', /type:'email'/.test(addEmpBlock) && /fn\(\{action:'create',email:employeeEmail/.test(addEmpBlock) && !/type:'password'/.test(addEmpBlock));
+check('frontend : création employé — droits enregistrés via RPC', /function addEmp\(\)[\s\S]*set_permissions[\s\S]*p_perms:roleToPerms/.test(html2));
+check('frontend : adresse employé initialisée avant authView', /let otp=false,signup=false,mode='email',ph='',staffEmail='',staffLinkSent=false/.test(html2));
+check('frontend : connexion employé par email passwordless', /signInWithOtp\(\{email,options:\{shouldCreateUser:false\}\}\)/.test(html2) && /staffLinkSent/.test(html2));
+check('frontend : lien email demandé uniquement pour un compte existant', /signInWithOtp\(\{email,options:\{shouldCreateUser:false\}\}\)/.test(authViewBlock));
+check('frontend : employés sans formulaire de changement de mot de passe', /function securityCard\(\)\{if\(!S\.user\|\|!S\.user\.email\|\|!S\.me\|\|S\.me\.role!=='owner'\)/.test(html2));
+check('frontend : section Sécurité gérant (mot de passe actuel re-vérifié)', /function securityCard\(\)[\s\S]*signInWithPassword[\s\S]*updateUser\(\{password/.test(html2));
+check('guide SMTP : étapes de connexion email sans mot de passe', /SMTP personnalisé/.test(read('CONNEXION_EMPLOYES_SANS_MOT_DE_PASSE.md')) && /lien email/.test(read('CONNEXION_EMPLOYES_SANS_MOT_DE_PASSE.md')));
 
 /* ---------- 10r. Sécurité mots de passe (dictionnaire + journal auth) ---------- */
 check('frontend : dictionnaire de mots de passe communs', /const COMMON_PASSWORDS = new Set\(\[/.test(html2));
@@ -179,10 +189,10 @@ check('schema.sql : RPC log_auth_self_service', /create or replace function log_
 check('frontend : journal inclut auth.password', /'auth\.password':'a changé son mot de passe'/.test(html2));
 check('frontend : appel log_auth_self_service après changement self-service', /log_auth_self_service/.test(html2));
 
-/* ---------- 10r2. Politique allégée employé + Analytique permanent + validation article ---------- */
-check('frontend : politique employé (4+, sans complexité)', /const EMP_MIN = 4/.test(html2) && /const empOk = /.test(html2));
-check('frontend : hint allégé pour les employés', /attachPwHint\(p,hint,'emp'\)/.test(html2) && /attachPwHint\(nu,hint\)/.test(html2));
-check('frontend : ERR map emp_password_policy', /emp_password_policy:'Mot de passe trop faible : 4 caractères minimum/.test(html2));
+/* ---------- 10r2. Auth email employé passwordless + Analytique permanent + validation article ---------- */
+check('frontend : aucune politique de mot de passe employé', !/EMP_MIN|empOk|emp_password_policy/.test(html2));
+check('frontend : les adresses synthétiques staff.amana.app ont disparu', !/@staff\.amana\.app/.test(html2));
+check('frontend : erreurs de SMTP/rate-limit expliquées', /email_address_not_authorized:/.test(html2) && /over_email_send_rate_limit:/.test(html2));
 check('frontend : validation locale article par article (reçu)', /Validation locale article par article/.test(html2) && /Article '\+\(i\+1\)/.test(html2));
 check('frontend : Analytique — cache permanent (lecture/écriture/invalidation)', /function analyticsCacheGet/.test(html2) && /function analyticsCacheSet/.test(html2) && /function invalidateAnalytics/.test(html2));
 check('frontend : Analytique — aucune limite 1500 (historique complet)', !/limit\(1500\)/.test(html2));

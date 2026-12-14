@@ -19,8 +19,8 @@
 | Site charge sans erreur | ☐ Oui ☐ Non | |
 | Aucun code JS visible | ☐ Oui ☐ Non | |
 | Connexion gérant | ☐ Oui ☐ Non | |
-| Création employé 1 | ☐ Oui ☐ Non | Rôle : ________ |
-| Création employé 2 | ☐ Oui ☐ Non | Rôle : ________ |
+| Création employé 1 | ☐ Oui ☐ Non | Rôle : ________ ; lien email : ☐ reçu |
+| Création employé 2 | ☐ Oui ☐ Non | Rôle : ________ ; lien email : ☐ reçu |
 | Création reçu 1 | ☐ Oui ☐ Non | Montant : ________ |
 | Création reçu 2 | ☐ Oui ☐ Non | Montant : ________ |
 | Menu onglets adapté | ☐ Oui ☐ Non | |
@@ -35,7 +35,8 @@
 | Installation PWA | ☐ Oui ☐ Non | |
 | Ouverture depuis écran d'accueil | ☐ Oui ☐ Non | |
 | Mode hors-ligne | ☐ Oui ☐ Non | |
-| Connexion | ☐ Oui ☐ Non | |
+| Connexion gérant | ☐ Oui ☐ Non | |
+| Connexion employé par lien email | ☐ Oui ☐ Non | Lien ouvert sur le même appareil ? ________ |
 | Création reçu | ☐ Oui ☐ Non | |
 | Bouton WhatsApp client | ☐ Oui ☐ Non | |
 | Menu onglets adapté | ☐ Oui ☐ Non | |

@@ -12,6 +12,8 @@
 - Un iPhone (Safari)
 - Un ordinateur (Chrome, Firefox ou Safari)
 - Connexion internet stable
+- SMTP personnalisé configuré dans Supabase et fonction Edge `staff` mise à jour déployée (voir `CONNEXION_EMPLOYES_SANS_MOT_DE_PASSE.md`)
+- Deux adresses email réelles et accessibles pour les comptes employés
 
 ---
 
@@ -38,21 +40,23 @@
 
 | Étape | Action | Résultat attendu | ✅ / ❌ |
 |-------|--------|------------------|---------|
-| 8 | Aller dans l'onglet "Équipe" | Liste des employés (vous seul) | |
-| 9 | Cliquer sur "Ajouter un employé" | Formulaire s'affiche | |
-| 10 | Créer employé 1 : nom, email, téléphone, mot de passe (4+ car), rôle "Caissier" | Compte créé, apparaît dans la liste | |
-| 11 | Créer employé 2 : nom, email, téléphone, mot de passe (4+ car), rôle "Comptable" | Compte créé, apparaît dans la liste | |
-| 12 | Vérifier que les 2 employés apparaissent avec leur rôle | Liste à 3 personnes (vous + 2 employés) | |
+| 8 | Aller dans l'onglet "Équipe" | Liste des employés | |
+| 9 | Cliquer sur "+ Employé" | Formulaire avec nom, email réel et rôle suggéré | |
+| 10 | Créer l'employé 1 avec son adresse accessible et le rôle "Caissier" | Compte créé, apparaît dans la liste | |
+| 11 | Créer l'employé 2 avec son adresse accessible et le rôle "Comptable" | Compte créé, apparaît dans la liste | |
+| 12 | Vérifier que les 2 employés apparaissent avec leur rôle | 2 employés visibles | |
+| 13 | Dans un navigateur/appareil de test, choisir "Employé", saisir l'email de l'employé 1 et demander le lien | Le lien arrive dans sa boîte de réception | |
+| 14 | Ouvrir le lien sur le même appareil | Connexion réussie ; l'employé ne voit que les droits accordés | |
 
 ### 1.4 Création de 2 reçus
 
 | Étape | Action | Résultat attendu | ✅ / ❌ |
 |-------|--------|------------------|---------|
-| 13 | Cliquer sur le bouton "+" (FAB) en bas à droite | Popup "Simple (rapide)" / "Avancé (SMS/photo)" | |
-| 14 | Choisir "Simple (rapide)" | Formulaire de reçu s'affiche | |
-| 15 | Saisir client, article, montant, mode de paiement (Espèces / MTN MoMo / Orange Money) | Reçu créé, apparaît dans la liste | |
-| 16 | Répéter pour un 2ème reçu avec un autre mode de paiement | 2 reçus dans l'historique | |
-| 17 | Vérifier l'onglet "Caisse" | Total des encaissements affiché | |
+| 15 | Cliquer sur le bouton "+" (FAB) en bas à droite | Popup "Simple (rapide)" / "Avancé (SMS/photo)" | |
+| 16 | Choisir "Simple (rapide)" | Formulaire de reçu s'affiche | |
+| 17 | Saisir client, article, montant, mode de paiement (Espèces / MTN MoMo / Orange Money) | Reçu créé, apparaît dans la liste | |
+| 18 | Répéter pour un 2ème reçu avec un autre mode de paiement | 2 reçus dans l'historique | |
+| 19 | Vérifier l'onglet "Caisse" | Total des encaissements affiché | |
 
 ### 1.5 Toutes les fonctionnalités (PC)
 
@@ -113,20 +117,21 @@
 | Étape | Action | Résultat attendu | ✅ / ❌ |
 |-------|--------|------------------|---------|
 | 4 | Se connecter avec le compte gérant | Connexion réussie | |
-| 5 | Créer un employé (test depuis mobile) | Formulaire fonctionne | |
-| 6 | Créer un reçu | Reçu créé | |
-| 7 | Vérifier le menu des onglets | Tous visibles, pas de chevauchement | |
-| 8 | Vérifier qu'aucun code JS ne s'affiche | Interface propre | |
+| 5 | Créer un employé avec une adresse email réelle | Compte créé, sans mot de passe | |
+| 6 | Ouvrir l'onglet "Employé", demander le lien et l'ouvrir sur le même appareil | Connexion réussie | |
+| 7 | Créer un reçu | Reçu créé | |
+| 8 | Vérifier le menu des onglets | Tous visibles, pas de chevauchement | |
+| 9 | Vérifier qu'aucun code JS ne s'affiche | Interface propre | |
 
 ---
 
 ## 📊 PARTIE 4 — COMPTES CRÉÉS (à remplir)
 
-| Compte | Email | Mot de passe | Rôle | Créé le | ✅ / ❌ |
-|--------|-------|--------------|------|---------|---------|
-| Gérant | | | Gérant | | |
-| Employé 1 | | | | | |
-| Employé 2 | | | | | |
+| Compte | Email | Rôle | Créé le | Lien email testé ? |
+|--------|-------|------|---------|--------------------|
+| Gérant | | Gérant | | — |
+| Employé 1 | | | | ☐ Oui ☐ Non |
+| Employé 2 | | | | ☐ Oui ☐ Non |
 
 ### Reçus créés
 
@@ -151,6 +156,7 @@
 
 - [ ] PC : Connexion gérant OK
 - [ ] PC : Création 2 employés OK
+- [ ] Employé : lien email reçu et connexion testée OK
 - [ ] PC : Création 2 reçus OK
 - [ ] Android : Installation PWA OK
 - [ ] Android : WhatsApp client OK

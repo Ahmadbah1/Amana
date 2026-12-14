@@ -250,13 +250,13 @@ function roleToPerms(role){
 }
 const M={mtn:'MTN MoMo',om:'Orange Money',cash:'Espèces',bank:'Virement',card:'Carte'},MI={mtn:'📱',om:'🟠',cash:'💵',bank:'🏦',card:'💳'};
 const ST={ok:'✔ PAIEMENT CONFIRMÉ',pend:'⏳ EN ATTENTE',chk:'⚠ À VÉRIFIER'};
-const S={tab:'receipts',recs:[],filter:'all',q:'',names:{},perms:{},statusFilter:'all',methodFilter:'all',dateFrom:'',dateTo:'',rtEnabled:true,stockQ:''};let otp=false,signup=false,mode='email',ph='',rt,sub;
+const S={tab:'receipts',recs:[],filter:'all',q:'',names:{},perms:{},statusFilter:'all',methodFilter:'all',dateFrom:'',dateTo:'',rtEnabled:true,stockQ:''};let otp=false,signup=false,mode='email',ph='',staffEmail='',staffLinkSent=false,rt,sub;
 const fmt=n=>new Intl.NumberFormat('fr-FR').format(Math.round(+n||0))+' FCFA';
 const sameDay=(a,b=new Date())=>new Date(a).toDateString()===new Date(b).toDateString();
 const dt=d=>new Date(d).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
 const sw=f=>document.startViewTransition?document.startViewTransition(f):f();
-const ERR={forbidden:'Action non autorisée','Invalid login credentials':'Identifiants incorrects',items_required:'Ajoutez un article',reason_required:'Indiquez un motif',already_canceled:'Déjà annulé',invalid_item:'Article invalide : quantité ou prix manquant, négatif ou trop grand',invalid_method:'Mode de paiement invalide',invalid_status:'Statut de paiement invalide',too_many_items:'Trop d’articles (maximum 100)',invalid_customer:'Nom, téléphone ou référence trop longs',total_too_large:'Montant total trop élevé',shop_not_found:'Boutique introuvable',auth_required:'Session expirée, reconnectez-vous',already_member:'Ce compte est déjà rattaché à une entreprise',invalid_name:'Nom obligatoire (120 caractères maximum)',password_too_short:'Mot de passe : 12 caractères minimum',password_policy:'Mot de passe trop faible : 12 caractères minimum, minuscule, majuscule, chiffre et aucun mot de passe commun',weak_password:'Mot de passe trop faible — respectez la longueur et la complexité',emp_password_policy:'Mot de passe trop faible : 4 caractères minimum',invalid_current:'Mot de passe actuel incorrect',password_mismatch:'Les deux mots de passe ne correspondent pas',server_misconfigured:'Fonction serveur mal configurée',unknown_action:'Action inconnue'};
-const err=e=>ERR[e&&e.message]||(e&&e.message)||'Erreur';
+const ERR={forbidden:'Action non autorisée','Invalid login credentials':'Identifiants incorrects',items_required:'Ajoutez un article',reason_required:'Indiquez un motif',already_canceled:'Déjà annulé',invalid_item:'Article invalide : quantité ou prix manquant, négatif ou trop grand',invalid_method:'Mode de paiement invalide',invalid_status:'Statut de paiement invalide',too_many_items:'Trop d’articles (maximum 100)',invalid_customer:'Nom, téléphone ou référence trop longs',total_too_large:'Montant total trop élevé',shop_not_found:'Boutique introuvable',auth_required:'Session expirée, reconnectez-vous',already_member:'Ce compte est déjà rattaché à une entreprise',invalid_name:'Nom obligatoire (120 caractères maximum)',invalid_email:'Saisissez une adresse email valide',employee_email_required:'Saisissez votre adresse email',email_address_not_authorized:'Configurez un SMTP personnalisé pour envoyer les liens aux employés',over_email_send_rate_limit:'Limite d’envoi email atteinte, réessayez plus tard',email_rate_limit_exceeded:'Limite d’envoi email atteinte, réessayez plus tard',password_too_short:'Mot de passe : 12 caractères minimum',password_policy:'Mot de passe trop faible : 12 caractères minimum, minuscule, majuscule, chiffre et aucun mot de passe commun',weak_password:'Mot de passe trop faible — respectez la longueur et la complexité',invalid_current:'Mot de passe actuel incorrect',password_mismatch:'Les deux mots de passe ne correspondent pas',server_misconfigured:'Fonction serveur mal configurée',unknown_action:'Action inconnue'};
+const err=e=>ERR[e&&(e.code||e.message)]||ERR[e&&e.message]||(e&&e.message)||'Erreur';
 function toast(m,t){const e=$('toast');e.textContent=m;e.className='show '+(t||'');clearTimeout(e._t);e._t=setTimeout(()=>e.className='',2800)}
 
 const OFFLINE_KEY='amana:offline_queue';
@@ -280,8 +280,9 @@ window.addEventListener('offline',()=>{const el=$('offlineIndicator');if(el){el.
 async function run(b,f){b.classList.add('ld');try{await f()}catch(e){toast(err(e),'err')}finally{b.classList.remove('ld')}}
 async function rpc(n,a){const r=await sb.rpc(n,a);if(r.error)throw r.error;return r.data}
 async function fn(body){const {data:{session}}=await sb.auth.getSession();
-  const r=await fetch(SUPABASE_URL+'/functions/v1/staff',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token,apikey:SUPABASE_ANON},body:JSON.stringify(body)}),j=await r.json();
-  if(j.error)throw new Error(j.error);return j}
+  if(!session?.access_token)throw new Error('auth_required');
+  const r=await fetch(SUPABASE_URL+'/functions/v1/staff',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token,apikey:SUPABASE_ANON},body:JSON.stringify(body)}),j=await r.json().catch(()=>({}));
+  if(!r.ok||j.error)throw new Error(j.error||'server');return j}
 function openSheet(t,n){$('shT').textContent=t;$('shB').replaceChildren(n);$('sheet').classList.add('open')}
 const closeSheet=()=>$('sheet').classList.remove('open');
 const theme=()=>{const d=document.documentElement,v=d.dataset.theme==='dark'?'light':'dark';d.dataset.theme=v;ls('theme',JSON.stringify(v));$('tb').textContent=v==='dark'?'☀️':'🌙'};
@@ -305,15 +306,10 @@ const pwLabel = s => s <= 2 ? ['Faible','#c62828'] : s <= 4 ? ['Moyen','#e65100'
 const COMMON_PASSWORDS = new Set(['111111','123123','123321','1234','12345','123456','1234567','12345678','123456789','1234567890','abc123','abc12345','admin','afghanistan','apple','argentina','asdfgh','australia','austria','autumn','banana','bangladesh','baseball','bear','berry','botswana','brazil','burundi','canada','changeme','cherry','chile','china','colombia','columbia','computer','current','daniel','denmark','diamond','dragon','dragon1','egypt','emerald','enchanted','ethiopia','football','fox','france','germany','ghana','golden','grape','greece','hello','honduras','hungary','iloveyou','india','indonesia','iran','iraq','ireland','ivory','jamaica','japan','jasmin','jordan','kenya','korea','lanka','lemon','letmein','lion','lisa','london','lucky','magical','malawi','malaysia','mango','master','mexico','michael','monkey','morocco','myname','mystery','mystic','nepal','new','nicaragua','nigeria','norway','onepiece','onyx','orange','pakistan','paraguay','paris','password','password1','password123','password2','password321','peach','perou','peru','philippines','poland','portugal','princess','qwerty','qwerty123','qwertyuiop','raven','rome','rwanda','scotland','senegal','september','shadow','shadow1','singapore','soccer','spain','spring','sri','starwars','sudan','summer','sunshine','superhero','superman','sweden','syria','taiwan','teamwork','thailand','tiger','tokyo','trustno1','tunisia','uganda','uruguay','venezuela','vietnam','welcome','whatever','winter','wizard','wolf','zealand','zimbabwe','zxcvbn']);
 const pwOk = p => { const v = p || ''; const w = v.trim().toLowerCase();
   return v.length >= PW_MIN && /[a-z]/.test(v) && /[A-Z]/.test(v) && /\d/.test(v) && !COMMON_PASSWORDS.has(w) };
-// Politique allégée pour les employés (création + changement gérant) : 8 caractères min + casse + chiffre,
-// sans dictionnaire — l'employé est limité au niveau des actions par la matrice de droits.
-// La politique stricte (12+/min/maj/chiffre/dictionnaire) s'applique au gérant et au changement self-service.
-const EMP_MIN = 4;
-const empOk = p => { const v = p || '';
-  return v.length >= EMP_MIN };
-const attachPwHint = (inp, hint, mode) => { const upd = () => { const v = inp.value, s = pwScore(v), [lbl, col] = pwLabel(s);
-  const ok = mode === 'emp' ? empOk(v) : pwOk(v);
-  const def = mode === 'emp' ? '4 caractères minimum' : '12 caractères minimum · minuscule · majuscule · chiffre · sans mot de passe commun';
+// Les employés n'ont pas de mot de passe : l'accès se fait par lien email à usage unique.
+// La politique stricte (12+/min/maj/chiffre/dictionnaire) reste applicable aux gérants.
+const attachPwHint = (inp, hint) => { const upd = () => { const v = inp.value, s = pwScore(v), [lbl, col] = pwLabel(s);
+  const ok = pwOk(v), def = '12 caractères minimum · minuscule · majuscule · chiffre · sans mot de passe commun';
   hint.textContent = v ? (ok ? '✔ Conforme — ' + lbl : '⚠ Insuffisant — ' + lbl + ', réessayez') : def;
   hint.style.color = v ? col : 'var(--mut)' }; inp.addEventListener('input', upd); upd() };
 
@@ -322,7 +318,7 @@ const attachPwHint = (inp, hint, mode) => { const upd = () => { const v = inp.va
 const normalizePh = v => { let n = String(v ?? '').replace(/\s|[-./]/g,''); if (!n.startsWith('+')) n = '+' + (n.startsWith('237') ? n.slice(3) : '237' + n); return n };
 
 function authView(){const b=$('authbox'),inp=(p,t='text')=>h('input',{type:t,placeholder:p}),
-  seg=h('div',{className:'seg'},[['email','Gérant'],['phone','Téléphone'],['staff','Employé']].map(([k,l])=>h('button',{className:mode===k?'on':'',textContent:l,onclick:()=>{mode=k;otp=false;authView()}})));
+  seg=h('div',{className:'seg'},[['email','Gérant'],['phone','Téléphone'],['staff','Employé']].map(([k,l])=>h('button',{className:mode===k?'on':'',textContent:l,onclick:()=>{mode=k;otp=false;staffLinkSent=false;authView()}})));
   let f,go;
   if(mode==='email'){const e=inp('Email','email'),p=inp('Mot de passe','password'),ph=h('p',{className:'sub',style:'margin:-4px 0 4px;font-size:.72rem'});f=[e,p,ph];
     attachPwHint(p,ph);
@@ -332,15 +328,20 @@ function authView(){const b=$('authbox'),inp=(p,t='text')=>h('input',{type:t,pla
       if(r.error)throw r.error;if(signup&&!r.data.session)toast('Compte créé : confirmez votre email puis connectez-vous','ok')}}
   else if(mode==='phone'){const t1=inp('Téléphone (+2376…)','tel'),c=inp('Code reçu par SMS');t1.value=ph;f=otp?[t1,c]:[t1];
     go=async()=>{ph=normalizePh(t1.value);if(!otp){const r=signup?await sb.auth.signUp({phone:ph}):await sb.auth.signInWithOtp({phone:ph});if(r.error)throw r.error;otp=true;authView();toast(signup?'Code envoyé par SMS — saisissez le code':'Code envoyé par SMS','ok')}else{const r=await sb.auth.verifyOtp({phone:ph,token:c.value,type:'sms'});if(r.error)throw r.error}}}
-  else{const u=inp('Identifiant'),p=inp('Mot de passe','password');f=[u,p];
-    go=async()=>{const r=await sb.auth.signInWithPassword({email:u.value.trim().toLowerCase()+'@staff.amana.app',password:p.value});if(r.error)throw r.error}}
-  const btn=h('button',{className:'btn',textContent:mode==='email'&&signup?'Créer mon compte':mode==='phone'&&signup&&!otp?'Créer mon compte':mode==='phone'&&!otp?'Recevoir le code':'Se connecter'});btn.onclick=()=>run(btn,go);
+  else{const e=inp('Adresse email de l’employé','email');e.autocomplete='email';e.value=staffEmail;
+    f=[e];go=async()=>{const email=e.value.trim().toLowerCase();if(!email)throw new Error('employee_email_required');
+      const r=await sb.auth.signInWithOtp({email,options:{shouldCreateUser:false}});if(r.error)throw r.error;
+      staffEmail=email;staffLinkSent=true;authView();toast('Lien envoyé à '+email+' — ouvrez-le sur cet appareil','ok')}}
+  const label=mode==='email'&&signup?'Créer mon compte':mode==='phone'&&signup&&!otp?'Créer mon compte':mode==='phone'&&!otp?'Recevoir le code':mode==='staff'?(staffLinkSent?'Renvoyer le lien':'Envoyer le lien de connexion'):'Se connecter';
+  const btn=h('button',{className:'btn',textContent:label});btn.onclick=()=>run(btn,go);
   let extra = h('div',{className:'lnkrow'});
   if(mode==='email'){extra=h('div',{className:'lnkrow'},
     h('a',{className:'lnk',textContent:signup?'J’ai déjà un compte':'Créer un compte gérant',onclick:()=>{signup=!signup;authView()}}),
     h('a',{className:'lnk',textContent:'Mot de passe oublié ?',onclick:async()=>{const v=e.value.trim();if(!v)return toast('Saisissez votre email d’abord','err');const {error}=await sb.auth.resetPasswordForEmail(v);if(error)return toast(err(error),'err');toast('Si un compte existe, un email de réinitialisation vient d’être envoyé','ok')}}))}
   else if(mode==='phone'){extra=h('div',{className:'lnkrow'},
     h('a',{className:'lnk',textContent:signup?'Se connecter':'Créer un compte',onclick:()=>{signup=!signup;authView()}}))}
+  else{extra=h('div',{className:'lnkrow'},h('p',{className:'sub',style:'text-align:center',textContent:staffLinkSent?'Un lien de connexion a été envoyé. Ouvrez-le sur ce même appareil.':'Votre gérant doit d’abord créer votre compte avec cette adresse email.'}),
+    ...(staffLinkSent?[h('a',{className:'lnk',textContent:'Changer d’adresse email',onclick:()=>{staffEmail='';staffLinkSent=false;authView()}})]:[]))}
   b.replaceChildren(h('img',{src:ICON,alt:''}),h('h1',{textContent:'Amana'}),seg,...f,btn,extra)}
 function onbView(){const a=h('input',{placeholder:'Nom de votre entreprise'}),n=h('input',{placeholder:'Votre nom'}),s=h('input',{placeholder:'Nom de votre première boutique'}),b=h('button',{className:'btn',textContent:'Créer mon espace'});
   b.onclick=()=>run(b,async()=>{await rpc('create_organization',{p_org_name:a.value,p_owner_name:n.value,p_shop_name:s.value});boot()});
@@ -1151,49 +1152,33 @@ async function matrixView(){const v=$('view');v.replaceChildren(h('div',{classNa
   v.append(h('p',{className:'sub',style:'margin-top:12px',textContent:'Légende : — = aucun accès, liste = permissions actives sur cette boutique.'}));}
 function addEmp(){
   const n=h('input',{placeholder:'Nom complet'});
-  const u=h('input',{placeholder:'Identifiant (ex. fatou)'});
-  const p=h('input',{type:'password',placeholder:'Mot de passe',autocomplete:'new-password'});
-  const hint=h('p',{className:'sub',style:'margin:0;font-size:.72rem'});
+  const email=h('input',{type:'email',placeholder:'Adresse email personnelle de l’employé',autocomplete:'email'});
   const roleSel=h('select',{style:'width:100%;padding:6px;margin-top:4px'},
     [['none','Aucun rôle prédéfini (configuré après)'],['cashier','Caissier'],['accountant','Comptable'],['stock','Gestionnaire des stocks']]
       .map(([k,l])=>h('option',{value:k},l)));
   const b=h('button',{className:'btn',textContent:'Créer le compte'});
-  attachPwHint(p,hint,'emp');
-  b.onclick=()=>{
-    const email=u.value.trim().toLowerCase()+'@staff.amana.app';
-    const j={login:email,id:null};
-    run(b,async()=>{
-      if(!empOk(p.value))throw new Error('emp_password_policy');
-      const {data:authData,error:authErr}=await sb.auth.signUp({email,password:p.value});
-      if(authErr)throw authErr;
-      const {data:member,error:memErr}=await sb.from('members').insert({
-        display_name:n.value,username:u.value,role:'employee',active:true
-      }).select().single();
-      if(memErr)throw memErr;
-      if(S.shop){
-        await sb.from('member_shops').insert({
-          member_id:member.id,shop_id:S.shop.id,permissions:roleToPerms(roleSel.value)
-        });
-      }
-      j.id=member.id;
-      const txt=`Amana – identifiant : ${j.login}
-Mot de passe : ${p.value}`;
-      openSheet('Compte créé ✔',h('div',{className:'in'},
-        h('div',{className:'card',style:'white-space:pre-line;font-weight:600',textContent:txt}),
-        h('p',{className:'sub',textContent:'Remettez ces informations à l’employé. Il se connecte via l’onglet « Employé ».'}),
-        h('button',{className:'btn',textContent:'Copier',onclick:()=>navigator.clipboard.writeText(txt).then(()=>toast('Copié','ok'))}
-      )));
-      closeSheet();
-      staffView();
-    });
-    if(roleSel.value!=='none'){
-      const em=S.emps&&S.emps.find(x=>x.id===j.id);
-      if(em)setTimeout(()=>permsSheet(em,roleSel.value),300);
-    }
-  };
+  b.onclick=()=>run(b,async()=>{
+    const displayName=n.value.trim(),employeeEmail=email.value.trim().toLowerCase();
+    if(!displayName)throw new Error('invalid_name');
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(employeeEmail)||employeeEmail.length>254)throw new Error('invalid_email');
+    const created=await fn({action:'create',email:employeeEmail,display_name:displayName});
+    if(!created.member_id)throw new Error('server');
+    let permissionError=null;
+    if(S.shop){try{await rpc('set_permissions',{p_member:created.member_id,p_shop:S.shop.id,p_perms:roleToPerms(roleSel.value)})}catch(e){permissionError=e}}
+    closeSheet();
+    const txt='Email de connexion : '+employeeEmail;
+    openSheet('Compte créé ✔',h('div',{className:'in'},
+      h('div',{className:'card',style:'white-space:pre-line;font-weight:600',textContent:txt}),
+      h('p',{className:'sub',textContent:'L’employé ouvre l’onglet « Employé », saisit cette adresse et ouvre le lien reçu par email. Aucun mot de passe.'}),
+      permissionError&&h('p',{className:'sub',style:'color:#c62828',textContent:'Le compte est créé, mais les droits de la boutique n’ont pas été enregistrés. Ouvrez sa fiche dans Équipe pour les définir.'}),
+      h('button',{className:'btn',textContent:'Copier l’adresse',onclick:()=>navigator.clipboard.writeText(employeeEmail).then(()=>toast('Adresse copiée','ok'))}
+    )));
+    await staffView();
+    if(permissionError)toast('Compte créé, vérifiez les droits de boutique','err');
+  });
   openSheet('Nouvel employé',h('div',{className:'in'},
     h('p',{className:'sub',style:'margin-bottom:6px'},'Rôle suggéré (optionnel, modifiable plus tard)'),
-    roleSel,n,u,p,hint,b));
+    roleSel,n,email,b));
 }
 
 function permsSheet(m,rolePreset=null){const box=h('div',{});
@@ -1215,11 +1200,8 @@ function permsSheet(m,rolePreset=null){const box=h('div',{});
       try{await rpc('set_permissions',{p_member:m.id,p_shop:s.id,p_perms:p});S.mps=S.mps.filter(x=>!(x.member_id===m.id&&x.shop_id===s.id));if(p)S.mps.push({member_id:m.id,shop_id:s.id,permissions:p});}catch(e){toast(err(e),'err')}},350);}
     toast('Rôle « '+role+' » appliqué ✔','ok');permsSheet(m);};
   box.append(h('div',{className:'row2'},h('button',{className:'btn sm',textContent:'Caissier',onclick:()=>applyRole('cashier')}),h('button',{className:'btn sm',textContent:'Comptable',onclick:()=>applyRole('accountant')}),h('button',{className:'btn sm g',textContent:'Gérant adjoint',onclick:()=>applyRole('manager')})));
-  box.append(h('div',{className:'row2'},h('button',{className:'btn g sm'+(isSelf?' off':''),textContent:m.active?'Désactiver':'Réactiver',onclick:isSelf?()=>toast('Impossible de se désactiver soi-même','err'):async()=>{try{await sb.from('members').update({active:!m.active}).eq('id',m.id);closeSheet();staffView()}catch(e){toast(err(e),'err')}}}),h('button',{className:'btn g sm',textContent:'Nouveau mot de passe',onclick:()=>{
-      const p=h('input',{type:'password',placeholder:'Nouveau mot de passe',autocomplete:'new-password'}),hint=h('p',{className:'sub',style:'margin:0;font-size:.72rem'}),c=h('input',{type:'password',placeholder:'Confirmer le mot de passe',autocomplete:'new-password'}),b=h('button',{className:'btn',textContent:'Changer le mot de passe'});
-      attachPwHint(p,hint,'emp');
-      b.onclick=()=>run(b,async()=>{const v=p.value;if(!empOk(v))throw new Error('emp_password_policy');if(v!==c.value)throw new Error('password_mismatch');await sb.auth.updateUser({password:v});closeSheet();toast('Mot de passe changé ✔ — l’employé devra se reconnecter','ok')});
-      openSheet('Mot de passe de '+m.display_name,h('div',{className:'in'},h('p',{className:'sub',textContent:'L’employé devra utiliser ce mot de passe dès sa prochaine connexion. Transmettez-le-lui sur un canal de confiance.'}),p,hint,c,b))}})));
+  box.append(h('div',{className:'row2',style:'grid-template-columns:1fr'},h('button',{className:'btn g sm'+(isSelf?' off':''),textContent:m.active?'Désactiver':'Réactiver',onclick:isSelf?()=>toast('Impossible de se désactiver soi-même','err'):async()=>{try{await sb.from('members').update({active:!m.active}).eq('id',m.id);closeSheet();staffView()}catch(e){toast(err(e),'err')}}})));
+  box.append(h('p',{className:'sub',textContent:'Connexion sans mot de passe : l’employé reçoit un lien sur son adresse email.'}));
   S.shops.forEach(s=>{const cur=(S.mps.find(x=>x.member_id===m.id&&x.shop_id===s.id)||{}).permissions,st={on:!!cur,scope:!!cur&&cur.view_scope==='all',...Object.fromEntries(PERMS.map(([k])=>[k,!!(cur&&cur[k])]))};let tm;
     const save=()=>{clearTimeout(tm);tm=setTimeout(async()=>{
       if(isSelf&&(!st.create_receipt||!st.edit_shop||!st.on)){st.create_receipt=true;st.edit_shop=true;st.on=true;toast('Impossible de retirer ses propres droits gérant','err');}
@@ -1235,7 +1217,7 @@ function permsSheet(m,rolePreset=null){const box=h('div',{});
   }catch(e){$('permHist'+m.id).replaceChildren(h('p',{className:'sub',textContent:'Historique indisponible.'}));}})();
   if(rolePreset){applyRole(rolePreset);}openSheet(m.display_name,box)}
 
-function securityCard(){if(!S.user||!S.user.email)return null;   // les comptes OTP phone n'ont pas d'email
+function securityCard(){if(!S.user||!S.user.email||!S.me||S.me.role!=='owner')return null;   // les employés utilisent le lien email, pas un mot de passe
   const cur=h('input',{type:'password',placeholder:'Mot de passe actuel',autocomplete:'current-password'}),
     nu=h('input',{type:'password',placeholder:'Nouveau mot de passe',autocomplete:'new-password'}),
     cf=h('input',{type:'password',placeholder:'Confirmer le nouveau mot de passe',autocomplete:'new-password'}),
